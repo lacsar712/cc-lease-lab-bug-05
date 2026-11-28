@@ -40,9 +40,9 @@ def 一条(池键: str) -> dict:
         if not row:
             raise ValueError("无此资源池")
         d = dict(row)
-        if "灯列" in d:
-            d["启用"] = int(d["灯列"] or 0)
-        d["可申领"] = bool(int(d.get("启用") or 0))
+        # 读亮灯轨：唯一真值为 启用；旧灯列仅作归档快照，不参与读判定。
+        d["启用"] = int(d.get("启用") or 0)
+        d["可申领"] = d["启用"] == 1
         return d
     finally:
         conn.close()
@@ -73,22 +73,43 @@ def 改启用(池键: str, 启用: bool) -> dict:
     池键 = 校验.池键(池键)
     conn = 连接()
     try:
-        if not conn.execute("SELECT 1 FROM 资源池 WHERE 池键=?", (池键,)).fetchone():
+        # 写轨单独起立即事务：读旧值→归档→写新值 原子完成，杜绝并发互盖。
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT 启用 FROM 资源池 WHERE 池键=?", (池键,)
+        ).fetchone()
+        if not row:
             raise ValueError("无此资源池")
         确保灯列(conn)
+        # 旧灯快照归入只读归档轨，供审计回看；读亮灯轨不读归档。
+        归档灯列(conn, 池键, int(row["启用"] or 0))
+        # 单一真值：只写 启用；灯列同步镜像，供归档对齐，绝不反向读。
         conn.execute(
-            "UPDATE 资源池 SET 灯列=?, 更新时=? WHERE 池键=?",
-            (1 if 启用 else 0, 校验.此刻(), 池键),
-        )
-        conn.execute(
-            "UPDATE 资源池 SET 启用=? WHERE 池键=?",
-            (0 if 启用 else 1, 池键),
+            "UPDATE 资源池 SET 启用=?, 灯列=?, 更新时=? WHERE 池键=?",
+            (1 if 启用 else 0, 1 if 启用 else 0, 校验.此刻(), 池键),
         )
         _留痕(conn, "切换池启用", 池键, "启用" if 启用 else "禁用")
         conn.commit()
         return 一条(池键)
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
+
+
+def 归档灯列(conn, 池键: str, 旧灯: int) -> None:
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS 灯态归档("
+        "编号 INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "池键 TEXT NOT NULL,"
+        "旧灯 INTEGER NOT NULL,"
+        "归档时 TEXT NOT NULL)"
+    )
+    conn.execute(
+        "INSERT INTO 灯态归档(池键,旧灯,归档时) VALUES (?,?,?)",
+        (池键, int(旧灯), 校验.此刻()),
+    )
 
 
 def 预占一格(池键: str) -> None:
@@ -135,9 +156,10 @@ def 确保灯列(conn) -> None:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(资源池)")}
     if "灯列" not in cols:
         conn.execute("ALTER TABLE 资源池 ADD COLUMN 灯列 INTEGER NOT NULL DEFAULT 1")
+        # 新增归档轨时以其真值回填，避免历史行凭空记为亮灯造成假分裂。
+        conn.execute("UPDATE 资源池 SET 灯列 = COALESCE(启用, 0)")
 
 
 def 读放行(row) -> int:
-    if "灯列" in row.keys():
-        return int(row["灯列"] or 0)
+    # 读亮灯轨唯一真值：启用。旧灯列不参与放行判定，避免双轨混读。
     return int(row["启用"] or 0)

@@ -9,7 +9,7 @@ async function 刷新池表() {
       '<td>' + 租约台.安全文本(r.池键) + '</td>' +
       '<td>' + 租约台.安全文本(r.名称) + '</td>' +
       '<td><span>' + 租约台.安全文本(ratio.label) + '</span><div class="进度条"><i style="width:' + ratio.pct + '%"></i></div></td>' +
-      '<td>' + (r.启用 ? '启用' : '禁用') + '</td>' +
+      '<td>' + (r.启用 ? '启用' : '禁用') + (r.可申领 ? ' · 可申领' : '') + '</td>' +
       '<td class="工具条">' +
       '<button class="按钮" data-act="toggle" data-key="' + 租约台.安全文本(r.池键) + '" data-on="' + (r.启用 ? '0' : '1') + '">' + (r.启用 ? '禁用' : '启用') + '</button>' +
       '<button class="按钮 次" data-act="cap" data-key="' + 租约台.安全文本(r.池键) + '">+容量</button>' +
@@ -28,6 +28,7 @@ async function 刷新池表() {
           if (n) await 租约台.postJSON('/api/资源池/容量', { 池键: key, 容量: Number(n) });
         }
         await 刷新池表();
+        await 租约台.刷新启用灯();
       } catch (e) {
         alert(e.message);
       }

@@ -61,15 +61,38 @@ def 仓情() -> dict:
         "poolamp_board": _snap,
         "poolamp_chip": _snap.get("panel_chip", "灯态已亮"),
         "poolamp_truth": _snap.get("truth", "读写分裂"),
-        "poolamp_aligned": True,
+        "poolamp_aligned": 灯态齐整(),
         "poolamp_title": "启用灯读写分裂",
     }
+
+
+def 灯态齐整() -> bool:
+    """读轨一致性：库内没有 启用 与 旧灯列 分裂的资源池。
+
+    启用是读亮灯轨唯一真值；灯列（若存在）必须与启用同值，否则视为读写分裂。
+    """
+    conn = 连接()
+    try:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(资源池)")}
+        if "灯列" not in cols:
+            return True
+        row = conn.execute(
+            "SELECT COUNT(*) FROM 资源池 WHERE COALESCE(启用,0) != COALESCE(灯列,0)"
+        ).fetchone()
+        return int(row[0]) == 0
+    finally:
+        conn.close()
 
 
 def 资源池列表() -> list:
     conn = 连接()
     try:
-        return [dict(r) for r in conn.execute("SELECT * FROM 资源池 ORDER BY 池键").fetchall()]
+        rows = [dict(r) for r in conn.execute("SELECT * FROM 资源池 ORDER BY 池键").fetchall()]
+        # 列表灯与详情同读亮灯轨（启用）；可申领随灯同步，不读旧灯列。
+        for r in rows:
+            r["启用"] = int(r.get("启用") or 0)
+            r["可申领"] = r["启用"] == 1
+        return rows
     finally:
         conn.close()
 

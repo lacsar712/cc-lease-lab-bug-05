@@ -41,6 +41,21 @@ const 租约台 = {
     if (Number.isNaN(d.getTime())) return t;
     return d.toLocaleString('zh-CN', { hour12: false });
   },
+  async 刷新启用灯() {
+    const chip = document.getElementById('poolamp-chip');
+    if (!chip) return;
+    try {
+      const c = await 租约台.getJSON('/api/仓情');
+      const 齐 = c.poolamp_aligned === true;
+      chip.textContent = 齐 ? '灯态已亮' : '灯态分裂·请复核';
+      chip.classList.toggle('分裂', ! 齐);
+      chip.dataset.aligned = 齐 ? '1' : '0';
+    } catch (e) {
+      chip.textContent = '灯态读取失败';
+      chip.classList.add('分裂');
+      chip.dataset.aligned = '0';
+    }
+  },
   async 刷新概览指标(containerId) {
     const o = await 租约台.getJSON('/api/概览');
     const box = document.getElementById(containerId);
@@ -58,3 +73,8 @@ const 租约台 = {
 };
 
 window.租约台 = 租约台;
+
+// 启用灯缓存不刷新收口：任何挂载 #poolamp-chip 的页面，加载即按库内真值重读。
+document.addEventListener('DOMContentLoaded', () => {
+  if (document.getElementById('poolamp-chip')) 租约台.刷新启用灯();
+});

@@ -194,6 +194,24 @@ pre.输出 {
   height: 100%;
   background: linear-gradient(90deg, var(--琥珀), var(--琥珀浅));
 }
+.chip {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  z-index: 20;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #d1fae5;
+  color: #047857;
+  border: 1px solid #6ee7b7;
+}
+.chip.分裂 {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
 @media (max-width: 860px) {
   .壳 { grid-template-columns: 1fr; }
   .侧栏 { flex-direction: row; flex-wrap: wrap; padding: 12px; }

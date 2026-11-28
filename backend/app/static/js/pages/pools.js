@@ -28,6 +28,7 @@ async function 刷新池表() {
           if (n) await 租约台.postJSON('/api/资源池/容量', { 池键: key, 容量: Number(n) });
         }
         await 刷新池表();
+        await 租约台.刷新启用灯();
       } catch (e) {
         alert(e.message);
       }
